@@ -1,0 +1,24 @@
+# 构建产物
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 系统文件
+.DS_Store
+
+# 日志
+*.log
+logs/
+
+# 密钥 / 本地环境变量（切勿提交）
+.env
+.env.*
+!.env.example
+application-local.yml
+
+# 个人文档（简历等，非项目源码）
+面试简历.md
