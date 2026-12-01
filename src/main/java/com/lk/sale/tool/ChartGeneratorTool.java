@@ -96,7 +96,7 @@ public class ChartGeneratorTool {
                         .map(r -> (Number) r.totalAmount().longValue()).toList();
             } else {
                 List<RepSalesDTO> reps =
-                        queryService.queryRepRanking(start, end, 10);
+                        queryService.queryRepRanking(start, end, 10, null);
                 names = reps.stream().map(RepSalesDTO::repName).toList();
                 values = reps.stream()
                         .map(r -> (Number) r.totalAmount().longValue()).toList();

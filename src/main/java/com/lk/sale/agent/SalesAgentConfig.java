@@ -1,7 +1,6 @@
 package com.lk.sale.agent;
 
 //import com.lk.sale.listener.ToolTraceLogger;
-import com.lk.sale.config.TokenUsageLogger;
 import com.lk.sale.memory.MysqlChatMemoryStore;
 import com.lk.sale.tool.*;
 import dev.langchain4j.memory.ChatMemory;
@@ -30,14 +29,12 @@ public class SalesAgentConfig {
     private final AnomalyDetectionTool anomalyDetectionTool;
     private final MysqlChatMemoryStore chatMemoryStore;
     private final ToolCallRecorder toolCallRecorder;
-    private final TokenUsageLogger tokenUsageLogger;
 
     @Bean
     public SalesAgent salesAgent() {
         return AiServices.builder(SalesAgent.class)
                 .chatModel(chatLanguageModel)
                 .streamingChatModel(streamingChatLanguageModel)
-                .listeners(tokenUsageLogger)
                 .tools(salesQueryTool,
                         salesSummaryTool,
                         salesTrendTool,

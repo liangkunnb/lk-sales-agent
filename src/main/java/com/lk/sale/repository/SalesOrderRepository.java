@@ -61,19 +61,25 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
                                @Param("start") LocalDate start,
                                @Param("end") LocalDate end);
 
-    // 各销售员业绩排名
+    // 各销售员业绩排名（regionId/repId 用于行级权限收敛，null 表示不限）
     @Query("SELECT o.repId, SUM(o.amount) AS total FROM SalesOrder o " +
            "WHERE o.status = 'COMPLETED' AND o.orderDate BETWEEN :start AND :end " +
+           "AND (:regionId IS NULL OR o.regionId = :regionId) " +
+           "AND (:repId IS NULL OR o.repId = :repId) " +
            "GROUP BY o.repId ORDER BY total DESC")
     List<Object[]> findRepRanking(@Param("start") LocalDate start,
-                                   @Param("end") LocalDate end);
+                                   @Param("end") LocalDate end,
+                                   @Param("regionId") Long regionId,
+                                   @Param("repId") Long repId);
 
-    // 各大区业绩排名
+    // 各大区业绩排名（regionId 用于行级权限收敛，null 表示不限）
     @Query("SELECT o.regionId, SUM(o.amount) AS total FROM SalesOrder o " +
            "WHERE o.status = 'COMPLETED' AND o.orderDate BETWEEN :start AND :end " +
+           "AND (:regionId IS NULL OR o.regionId = :regionId) " +
            "GROUP BY o.regionId ORDER BY total DESC")
     List<Object[]> findRegionRanking(@Param("start") LocalDate start,
-                                      @Param("end") LocalDate end);
+                                      @Param("end") LocalDate end,
+                                      @Param("regionId") Long regionId);
 
     // 各销售员业绩排名（JOIN 姓名、大区；Pageable 控制 TopN）
     @Query("""
@@ -101,13 +107,17 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
     List<Object[]> findRegionRankingJoined(@Param("start") LocalDate start,
                                            @Param("end") LocalDate end);
 
-    // 各产品销售排名
+    // 各产品销售排名（regionId/repId 用于行级权限收敛，null 表示不限）
     @Query("SELECT o.productId, SUM(o.amount) AS total, SUM(o.quantity) AS qty " +
            "FROM SalesOrder o WHERE o.status = 'COMPLETED' " +
            "AND o.orderDate BETWEEN :start AND :end " +
+           "AND (:regionId IS NULL OR o.regionId = :regionId) " +
+           "AND (:repId IS NULL OR o.repId = :repId) " +
            "GROUP BY o.productId ORDER BY total DESC")
     List<Object[]> findProductRanking(@Param("start") LocalDate start,
-                                       @Param("end") LocalDate end);
+                                       @Param("end") LocalDate end,
+                                       @Param("regionId") Long regionId,
+                                       @Param("repId") Long repId);
 
     // 各产品销售排名（JOIN 产品信息；Pageable 控制 TopN）
     @Query("""
@@ -127,10 +137,12 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
                    "SUM(amount) AS total, COUNT(*) AS order_count " +
                    "FROM sa_sales_order WHERE status = 'COMPLETED' " +
                    "AND (:regionId IS NULL OR region_id = :regionId) " +
+                   "AND (:repId IS NULL OR rep_id = :repId) " +
                    "AND order_date BETWEEN :start AND :end " +
                    "GROUP BY month ORDER BY month",
            nativeQuery = true)
     List<Object[]> findMonthlyTrend(@Param("regionId") Long regionId,
+                                     @Param("repId") Long repId,
                                      @Param("start") LocalDate start,
                                      @Param("end") LocalDate end);
 
@@ -144,9 +156,13 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
            "SUM(CASE WHEN o.status = 'REFUNDED' THEN 1 ELSE 0 END) AS refunded, " +
            "COUNT(*) AS total " +
            "FROM SalesOrder o WHERE o.orderDate BETWEEN :start AND :end " +
+           "AND (:regionId IS NULL OR o.regionId = :regionId) " +
+           "AND (:repId IS NULL OR o.repId = :repId) " +
            "GROUP BY o.repId")
     List<Object[]> findRefundRateByRep(@Param("start") LocalDate start,
-                                        @Param("end") LocalDate end);
+                                        @Param("end") LocalDate end,
+                                        @Param("regionId") Long regionId,
+                                        @Param("repId") Long repId);
 
     // 某大区某时段的订单数（用于异常检测）
     @Query("SELECT COUNT(o) FROM SalesOrder o " +

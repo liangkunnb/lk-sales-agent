@@ -41,6 +41,33 @@ public class SalesQueryService {
     private final ProductRepository productRepository;
     private final SalesRegionRepository regionRepository;
 
+    private static final String ROLE_REP = "SALES_REP";
+    private static final String ROLE_MANAGER = "SALES_MANAGER";
+
+    /**
+     * 行级权限收敛（大区维度）：SALES_REP / SALES_MANAGER 强制回本辖区，
+     * 忽略调用方传入的 regionId；SALES_DIRECTOR 或未登录（测试直调）保留传入值。
+     */
+    private Long scopeRegionId(Long regionId) {
+        UserContext.UserInfo u = UserContext.get();
+        if (u == null) return regionId;
+        if (ROLE_REP.equals(u.role()) || ROLE_MANAGER.equals(u.role())) {
+            return u.regionId();
+        }
+        return regionId;
+    }
+
+    /**
+     * 行级权限收敛（销售员维度）：SALES_REP 只能查自己，强制回本人 repId；
+     * 其余角色保留传入值（null 表示不按销售员过滤）。
+     */
+    private Long scopeRepId(Long repId) {
+        UserContext.UserInfo u = UserContext.get();
+        if (u == null) return repId;
+        if (ROLE_REP.equals(u.role())) return u.repId();
+        return repId;
+    }
+
     // ============================================================
     // 基础查询
     // ============================================================
@@ -121,8 +148,13 @@ public class SalesQueryService {
      * 查询总销售额
      */
     public BigDecimal queryTotalAmount(Long regionId, LocalDate start, LocalDate end) {
-        if (regionId != null) {
-            return orderRepository.sumAmountByRegion(regionId, start, end);
+        UserContext.UserInfo u = UserContext.get();
+        if (u != null && ROLE_REP.equals(u.role())) {
+            return orderRepository.sumAmountByRep(u.repId(), start, end);
+        }
+        Long effectiveRegion = scopeRegionId(regionId);
+        if (effectiveRegion != null) {
+            return orderRepository.sumAmountByRegion(effectiveRegion, start, end);
         }
         return orderRepository.findAll().stream()
                 .filter(o -> o.getStatus().equals("COMPLETED"))
@@ -135,9 +167,11 @@ public class SalesQueryService {
      * 销售员业绩排名（带姓名、大区信息）
      */
     @Cacheable(value = "rep-ranking",
-            key = "#start.toString() + '_' + #end.toString() + '_' + #topN")
-    public List<RepSalesDTO> queryRepRanking(LocalDate start, LocalDate end, int topN) {
-        List<Object[]> raw = orderRepository.findRepRanking(start, end);
+            key = "#start.toString() + '_' + #end.toString() + '_' + #topN + '_' + (#regionId == null ? 'all' : #regionId.toString()) + '_' + T(com.lk.sale.security.UserContext).scopeKey()")
+    public List<RepSalesDTO> queryRepRanking(LocalDate start, LocalDate end, int topN, Long regionId) {
+        Long effectiveRegion = scopeRegionId(regionId);
+        Long effectiveRep = scopeRepId(null);
+        List<Object[]> raw = orderRepository.findRepRanking(start, end, effectiveRegion, effectiveRep);
 
         // 批量查询销售员信息，避免 N+1
         Map<Long, SalesRep> repMap = repRepository.findAll().stream()
@@ -184,9 +218,10 @@ public class SalesQueryService {
      * 大区业绩排名
      */
     @Cacheable(value = "region-ranking",
-            key = "#start.toString() + '_' + #end.toString()")
+            key = "#start.toString() + '_' + #end.toString() + '_' + T(com.lk.sale.security.UserContext).scopeKey()")
     public List<RegionSalesDTO> queryRegionRanking(LocalDate start, LocalDate end) {
-        List<Object[]> raw = orderRepository.findRegionRanking(start, end);
+        Long effectiveRegion = scopeRegionId(null);
+        List<Object[]> raw = orderRepository.findRegionRanking(start, end, effectiveRegion);
         Map<Long, String> regionNameMap = regionRepository.findAll().stream()
                 .collect(Collectors.toMap(SalesRegion::getId, SalesRegion::getName));
 
@@ -216,7 +251,9 @@ public class SalesQueryService {
      * 产品销售排名（JOIN 一次查出 SKU/名称/类目）
      */
     public List<ProductSalesDTO> queryProductRanking(LocalDate start, LocalDate end, int topN) {
-        List<Object[]> raw = orderRepository.findProductRanking(start, end);
+        Long effectiveRegion = scopeRegionId(null);
+        Long effectiveRep = scopeRepId(null);
+        List<Object[]> raw = orderRepository.findProductRanking(start, end, effectiveRegion, effectiveRep);
         Map<Long, Product> productMap = productRepository.findAll().stream()
                 .collect(Collectors.toMap(Product::getId, p -> p));
 
@@ -259,12 +296,14 @@ public class SalesQueryService {
      * 月度趋势数据（近 N 个月）
      */
     @Cacheable(value = "monthly-trend",
-            key = "(#regionId == null ? 'all' : #regionId.toString()) + '_' + #months")
+            key = "(#regionId == null ? 'all' : #regionId.toString()) + '_' + #months + '_' + T(com.lk.sale.security.UserContext).scopeKey()")
     public List<MonthlyTrendDTO> queryMonthlyTrend(Long regionId, int months) {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusMonths(months).withDayOfMonth(1);
 
-        List<Object[]> raw = orderRepository.findMonthlyTrend(regionId, start, end);
+        Long effectiveRegion = scopeRegionId(regionId);
+        Long effectiveRep = scopeRepId(null);
+        List<Object[]> raw = orderRepository.findMonthlyTrend(effectiveRegion, effectiveRep, start, end);
         return raw.stream().map(row -> new MonthlyTrendDTO(
                 row[0].toString(),
                 new BigDecimal(row[1].toString()),
@@ -302,14 +341,16 @@ public class SalesQueryService {
      * 查询大区在指定时段内的订单数
      */
     public Long queryOrderCount(Long regionId, LocalDate start, LocalDate end) {
-        return orderRepository.countCompletedByRegion(regionId, start, end);
+        return orderRepository.countCompletedByRegion(scopeRegionId(regionId), start, end);
     }
 
     /**
      * 查询所有销售员退单率
      */
     public List<Object[]> queryRefundRates(LocalDate start, LocalDate end) {
-        return orderRepository.findRefundRateByRep(start, end);
+        Long effectiveRegion = scopeRegionId(null);
+        Long effectiveRep = scopeRepId(null);
+        return orderRepository.findRefundRateByRep(start, end, effectiveRegion, effectiveRep);
     }
 
 

@@ -8,6 +8,7 @@ import com.lk.sale.repository.ProductRepository;
 import com.lk.sale.repository.SalesRegionRepository;
 import com.lk.sale.repository.SalesRepRepository;
 import com.lk.sale.service.SalesQueryService;
+import com.lk.sale.security.UserContext;
 import dev.langchain4j.agent.tool.Tool;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -97,7 +98,7 @@ public class AnomalyDetectionTool {
         LocalDate baseStart = today.minusWeeks(6);
         LocalDate baseEnd = today.minusWeeks(2).minusDays(1);
 
-        for (SalesRegion region : regionRepository.findAll()) {
+        for (SalesRegion region : visibleRegions()) {
             Long recentCount = queryService.queryOrderCount(region.getId(), recentStart, recentEnd);
             Long baseCount = queryService.queryOrderCount(region.getId(), baseStart, baseEnd);
 
@@ -126,6 +127,10 @@ public class AnomalyDetectionTool {
     // ============================================================
     private List<AnomalyDTO> detectZeroSaleProducts() {
         List<AnomalyDTO> result = new ArrayList<>();
+        UserContext.UserInfo u = UserContext.get();
+        if (u != null && !"SALES_DIRECTOR".equals(u.role())) {
+            return result; // 产品级零销售异常仅总监可见（产品无大区归属）
+        }
         LocalDate today = LocalDate.now();
 
         for (Product product : productRepository.findByStatus("ACTIVE")) {
@@ -192,7 +197,7 @@ public class AnomalyDetectionTool {
         LocalDate prevStart = today.minusDays(60);
         LocalDate prevEnd = today.minusDays(31);
 
-        for (SalesRep rep : repRepository.findByRole("SALES_REP")) {
+        for (SalesRep rep : visibleReps()) {
             BigDecimal current = queryService.queryTotalAmountByRep(rep.getId(), curStart, today);
             BigDecimal previous = queryService.queryTotalAmountByRep(rep.getId(), prevStart, prevEnd);
             if (current == null) {
@@ -215,6 +220,37 @@ public class AnomalyDetectionTool {
             }
         }
         return result;
+    }
+
+    // ============================================================
+    // 权限收敛：异常检测只扫描当前用户可见的范围
+    // ============================================================
+
+    /** 当前用户可见的大区：总监/未登录=全部，主管=本区，销售员=无（大区级异常与其无关） */
+    private List<SalesRegion> visibleRegions() {
+        UserContext.UserInfo u = UserContext.get();
+        if (u == null || "SALES_DIRECTOR".equals(u.role())) {
+            return regionRepository.findAll();
+        }
+        if ("SALES_MANAGER".equals(u.role())) {
+            return regionRepository.findById(u.regionId()).stream().toList();
+        }
+        return List.of();
+    }
+
+    /** 当前用户可见的销售员：总监/未登录=全部一线销售，主管=本区销售，销售员=仅自己 */
+    private List<SalesRep> visibleReps() {
+        UserContext.UserInfo u = UserContext.get();
+        if (u == null || "SALES_DIRECTOR".equals(u.role())) {
+            return repRepository.findByRole("SALES_REP");
+        }
+        if ("SALES_MANAGER".equals(u.role())) {
+            return repRepository.findByRegionId(u.regionId()).stream()
+                    .filter(r -> "SALES_REP".equals(r.getRole()))
+                    .toList();
+        }
+        return u.repId() == null ? List.of()
+                : repRepository.findById(u.repId()).stream().toList();
     }
 
     private int severityOrder(String severity) {

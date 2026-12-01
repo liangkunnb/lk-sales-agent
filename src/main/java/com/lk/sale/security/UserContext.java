@@ -19,4 +19,18 @@ public class UserContext {
         UserInfo u = get();
         return u != null && "SALES_MANAGER".equals(u.role());
     }
+
+    public static boolean isRep() {
+        UserInfo u = get();
+        return u != null && "SALES_REP".equals(u.role());
+    }
+
+    /**
+     * 数据可见范围标识：用于缓存 key，避免不同权限用户命中同一缓存条目造成越权。
+     * 未登录（工具直调 / 测试）返回 "anon"。
+     */
+    public static String scopeKey() {
+        UserInfo u = get();
+        return u == null ? "anon" : u.userId() + ":" + u.role();
+    }
 }

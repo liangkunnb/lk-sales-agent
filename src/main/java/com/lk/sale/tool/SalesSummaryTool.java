@@ -40,12 +40,19 @@ public class SalesSummaryTool {
             LocalDate start = LocalDate.parse(startDate);
             LocalDate end = LocalDate.parse(endDate);
 
-            String validRegion = validator.validateRegionName(regionName);  // 白名单校验
-            int validTopN = validator.validateTopN(topN);
+            String validRegion = validator.validateRegionName(regionName);  // 白名单校验（非法名抛异常）
+            int n = validator.validateTopN(topN);
 
-            int n = Math.clamp(topN, 1, 20);
+            // 解析大区（行级权限在 Service 层强制收敛，此处仅表达用户意图）
+            Long regionId = null;
+            if (validRegion != null) {
+                regionId = queryService.getRegionIdByName(validRegion);
+                if (regionId == null) {
+                    return "未找到大区：" + validRegion;
+                }
+            }
 
-            List<RepSalesDTO> reps = queryService.queryRepRanking(start, end, n);
+            List<RepSalesDTO> reps = queryService.queryRepRanking(start, end, n, regionId);
             if (reps.isEmpty()) {
                 return "该时段内暂无销售数据";
             }
