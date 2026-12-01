@@ -6,3 +6,4 @@ target/
 面试简历.md
 .env
 *.log
+monitoring/
