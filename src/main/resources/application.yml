@@ -81,6 +81,12 @@ sales-agent:
     anomaly-threshold-days: 5
     trend-drop-threshold: 0.3
 
+# 限流（LLM 端点保护）
+rate-limit:
+  enabled: true
+  requests: 30
+  seconds: 60
+
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId:-}] %-5level %logger{36} - %msg%n"

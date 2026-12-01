@@ -20,8 +20,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${app.auth.enabled:true}")
     private boolean authEnabled;
 
+    private final RateLimitInterceptor rateLimitInterceptor;
+
+    public WebMvcConfig(RateLimitInterceptor rateLimitInterceptor) {
+        this.rateLimitInterceptor = rateLimitInterceptor;
+    }
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 限流：LLM 调用成本高，对核心对话端点做限流（所有分支都生效）
+        registry.addInterceptor(rateLimitInterceptor)
+                .addPathPatterns("/agent/chat", "/agent/chat/stream");
+
         if (!authEnabled) {
             log.warn(">>> 权限校验已关闭（app.auth.enabled=false），仅限开发测试使用 <<<");
             // 只注册 ThreadLocal 清理拦截器，不注册 Sa-Token 登录校验

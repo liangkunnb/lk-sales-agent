@@ -1,0 +1,22 @@
+# ============ 生产环境 ============
+# 激活：java -jar app.jar --spring.profiles.active=prod
+# 所有密钥一律从环境变量注入：DASHSCOPE_API_KEY / DB_PASSWORD / DB_USERNAME / REDIS_PASSWORD
+
+spring:
+  sql:
+    init:
+      mode: never   # 生产禁止自动重建/覆盖数据
+
+app:
+  auth:
+    enabled: true
+
+management:
+  endpoint:
+    health:
+      show-details: never   # 不暴露组件健康细节
+
+rate-limit:
+  enabled: true
+  requests: 30   # 每窗口最多 30 次
+  seconds: 60    # 窗口 60 秒
