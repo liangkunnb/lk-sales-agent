@@ -2,12 +2,18 @@ package com.lk.sale;
 
 import com.lk.sale.agent.SalesAgent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.LocalDate;
 
+/**
+ * 冒烟测试：需要 MySQL / Redis / 通义千问在线，默认不进常规测试。
+ * 手动运行：mvn test -Dtest=SalesAgentSmokeTest -DrunSmoke=true
+ */
 @SpringBootTest
+@EnabledIfSystemProperty(named = "runSmoke", matches = "true")
 class SalesAgentSmokeTest {
 
     @Autowired
